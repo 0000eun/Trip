@@ -1,7 +1,7 @@
 name: Publish Triplog
 on:
   push:
-    branches: [main]
+    branches: [gh-pages]
   workflow_dispatch:
 permissions:
   contents: read
