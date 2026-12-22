@@ -321,6 +321,24 @@ function pinnedNotes(){
  const links=data.notes.map((n,i)=>n.pinned?(noteLink(n.url)?anchor({url:noteLink(n.url)},icon('Bookmark')+esc(noteHeading(n)),'chip'):`<button class="chip" onclick="editNote(${i})">${icon('Bookmark')}${esc(noteHeading(n))}</button>`):'').join('')
  return links?`<div class="quick">${links}</div>`:''
 }
+function youtubePreview(raw){
+ const value=raw?.trim()
+ if(!value)return ''
+ const href=noteLink(value.includes(':')?value:'https://'+value)
+ if(!href)return ''
+ const u=new URL(href)
+ const [route,video]=u.pathname.split('/').filter(Boolean)
+ let id
+ if(['youtu.be','www.youtu.be'].includes(u.hostname))id=route
+ else if(/^(www\.|m\.|music\.)?youtube\.com$/.test(u.hostname)){
+  if(route==='watch')id=u.searchParams.get('v')
+  if(['embed','shorts','live'].includes(route))id=video
+ }
+ if(!id||!/^[-\w]{11}$/.test(id))return ''
+ return `<a class="ytPreview" href="${esc(href)}" target="_blank" rel="noopener noreferrer" aria-label="YouTube에서 영상 보기">
+ <img loading="lazy" referrerpolicy="no-referrer" src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt="" onerror="this.parentNode.classList.add('noImage');this.remove()">
+ <span>▶</span><small>YouTube에서 보기 ↗</small></a>`
+}
 function notePage(){
  const notes=Array.isArray(data.notes)?data.notes:[]
  const cards=notes.map((n,i)=>({n,i})).sort((a,b)=>Number(b.n.pinned)-Number(a.n.pinned)||b.i-a.i)
@@ -328,11 +346,11 @@ function notePage(){
  <p class="muted">고정한 메모는 일정표 위에도 표시됩니다. 이 브라우저와 여행 파일에 저장되며 파일을 공유하면 메모도 함께 전달됩니다.</p>
  ${cards.length?'<input class="noteSearch" type="search" placeholder="제목, 메모, 링크 검색" aria-label="메모 검색" oninput="filterNotes(this.value)">':''}
  <div class="places notes">${cards.map(({n,i})=>{
- const url=noteLink(n.url),kind=noteKind(url)
+ const url=noteLink(n.url),kind=noteKind(url),preview=youtubePreview(url)
  return `<section class="box" data-note="${i}"><div class="flex"><b class="noteKind" data-kind="${kind}">${icon(kind==='Instagram'?'Camera':url?'Link':'Pencil')}${kind}</b>
  <button class="push ${n.pinned?'fixedNote':'muted'}" aria-pressed="${!!n.pinned}" onclick="data.notes[${i}].pinned=!data.notes[${i}].pinned;commit()">${icon('Bookmark')}${n.pinned?'고정 해제':'고정'}</button>${btn('Pencil','editNote('+i+')','','muted')}</div>
- ${n.title?'<h3>'+esc(n.title)+'</h3>':''}<p>${esc(n.body)}</p>
- ${url?anchor({url},esc(n.title?new URL(url).hostname:url),'chip'):''}</section>`
+ ${preview}${n.title?'<h3>'+esc(n.title)+'</h3>':''}<p>${esc(n.body)}</p>
+ ${url&&!preview?anchor({url},esc(n.title?new URL(url).hostname:url),'chip'):''}</section>`
  }).join('')}</div>
  <div class="box noteEmpty" ${cards.length?'hidden':''}>${cards.length?'검색 결과가 없습니다.':'인스타그램 릴스, 유튜브 영상이나 여행 중 기억할 내용을 저장하세요.'}</div>`
 }
@@ -347,7 +365,7 @@ function filterNotes(q){
 }
 function editNote(i){
  const notes=Array.isArray(data.notes)?data.notes:[],n=notes[i]||{}
- dialog('개인 메모',field('링크','url',n.url,'text','inputmode="url" placeholder="인스타그램, 유튜브 등 URL 붙여넣기"')+field('제목','title',n.title,'text','')+
+ dialog('개인 메모',field('링크','url',n.url,'text','inputmode="url" placeholder="인스타그램, 유튜브 등 URL 붙여넣기"')+'<div id="notePreview"></div>'+field('제목','title',n.title,'text','')+
  `<label>메모<textarea name="body" rows="5" placeholder="기억할 내용이나 영상의 시간대">${esc(n.body)}</textarea></label>
  <label class="flex"><input style="width:auto;margin:0" type="checkbox" name="pinned" ${n.pinned?'checked':''}>일정표 위에 고정</label>`,v=>{
  const title=v.title.trim(),body=v.body.trim(),raw=v.url.trim()
@@ -357,6 +375,9 @@ function editNote(i){
  notes[i??notes.length]={title,body,url,pinned:!!v.pinned}
  data.notes=notes
  },i!=null?()=>notes.splice(i,1):null)
+ const input=form.elements.url
+ input.oninput=()=>{$('#notePreview').innerHTML=youtubePreview(input.value)}
+ input.oninput()
 }
 
 startTrip()
