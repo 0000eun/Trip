@@ -125,7 +125,9 @@ function showPlace(id){
 
 function shopList(){
  const shops=data.shops||[]
- return directory(true)+`<div class="flex heading"><h2>쇼핑 체크리스트</h2><small>${shops.filter(o=>o.done).length} / ${shops.length} 완료</small>${btn('Plus','shopEdit()','추가','primary push')}</div>
+ const visits=itinerary().filter(o=>o.type===5)
+ const route=visits.length?`<section class="box"><h2>날짜별 쇼핑 동선</h2>${[...new Set(visits.map(o=>o.day))].map(d=>`<h3>${d+1}일차</h3>${visits.filter(o=>o.day===d).map(o=>`<div class="link"><b>${esc(o.time)}　${esc(o.name)}</b><div class="muted">${esc(o.note||'')}</div></div>`).join('')}`).join('')}</section>`:''
+ return route+directory(true)+`<div class="flex heading"><h2>쇼핑 체크리스트</h2><small>${shops.filter(o=>o.done).length} / ${shops.length} 완료</small>${btn('Plus','shopEdit()','추가','primary push')}</div>
  <p class="muted">지도에서 매장 위치를 확인하고 방문한 곳을 체크하세요.</p>
  <section class="shopgrid">${[...new Set(shops.map(o=>o.cat))].map(cat=>`<section class="box"><h2>${esc(cat)}</h2>${shops.map((o,i)=>o.cat===cat?`<div id="shop${i}" class="flex link"><label class="flex"><input type="checkbox" onchange="data.shops[${i}].done=this.checked;commit()" ${o.done?'checked':''}>${brand(o)}</label><div class="push">${anchor({url:noteLink(o.url)||map(o.query||o.name)},'지도')}</div>${btn('Pencil','shopEdit('+i+')','','muted')}</div>`:'').join('')}</section>`).join('')}</section>`
 }

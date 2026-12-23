@@ -271,17 +271,26 @@ function mergeRoute(local,seed){
 }
 
 function mergeShopping(local,seed){
- if(!seed.shoppingPatch||local.shoppingVersion||local.start!==seed.start||local.days!==seed.days)return
+ if(!seed.shoppingPatch||(local.shoppingVersion||0)>=seed.shoppingVersion||local.start!==seed.start||local.days!==seed.days)return
  const {before,start}=seed.shoppingPatch
- before.forEach((prev,k)=>{
+ if(!local.shoppingVersion)before.forEach((prev,k)=>{
   const o=local.items.find(x=>x.name===prev.name&&x.day===prev.day)
   if(!o)return
   const revised=seed.items.find(x=>x.day===prev.day&&(prev.mapId?x.mapId===prev.mapId:x.name===prev.name))
   if(!revised)return
   for(const key of Object.keys(revised))if(o[key]===prev[key])o[key]=revised[key]
  })
+ // Only replace fields still matching the prior published itinerary.
+ for(const prev of seed.shoppingPatch.previous||[]){
+  const row=local.items.find(o=>o.name===prev.name&&o.day===prev.day&&o.opt===prev.opt)
+  const next=seed.items.find(o=>o.name===prev.name&&o.opt===prev.opt)||seed.items.find(o=>o.name===prev.name)
+  if(!row||!next)continue
+  for(const key of ['time','day','opt','note']){
+   if(row[key]===prev[key])row[key]=next[key]
+  }
+ }
  for(const item of seed.items.slice(start)){
-  if(!local.items.some(o=>o.name===item.name&&o.day===item.day))local.items.push(item)
+  if(!local.items.some(o=>o.name===item.name&&o.day===item.day&&o.opt===item.opt))local.items.push(item)
  }
  local.shoppingVersion=seed.shoppingVersion
 }

@@ -131,7 +131,7 @@ function itinerary(){
    else if(s.pick)result.push({...s.pick,time:s.time,day:d,opt:'',sourceIndex:data.items.indexOf(s.pick),assigned:s.key})
   }
  }
- return result.sort((a,b)=>a.day-b.day||a.time.localeCompare(b.time))
+ return result.sort((a,b)=>a.day-b.day||a.time.localeCompare(b.time)||Number(!!a.opt)-Number(!!b.opt))
 }
 function pickMeal(key,value,time){
  data.meals??={}
