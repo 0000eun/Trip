@@ -100,6 +100,7 @@ function directory(shopping){
  const list=[...entries.values()].sort((a,b)=>a.name.localeCompare(b.name,'ko'))
  const shared=data.links.find(o=>o.url?.includes('maps.app.goo.gl'))
  return `<section class="box directory"><div class="flex"><h2>전체 목록 · ${list.length}</h2>${btn('FolderOpen','importFoods('+shopping+')','목록 가져오기','btn push')}</div>
+ ${shopping?'':btn('MapPin','addMapFood()','지도 링크로 추가','primary mapAdd')}
  <p class="muted">목록에서 가져온 항목 ${list.filter(o=>o.imported).length}개 · 공유 지도와 자동 동기화되지 않습니다.</p>
  ${shared?anchor(shared,esc(shared.name)+' · 지도 열기','chip'):''}
  ${sourceList()}<input type="search" placeholder="이름 또는 분류 검색" aria-label="전체 목록 검색" oninput="findPlace(this.value)">
@@ -183,6 +184,50 @@ function foodRows(s){
  }else for(const l of lines){const [name,kind]=l.split(/\t|\s+·\s+/);if(name&&!/^https?:/i.test(name))results.push({name,kind})}
  return results
 }
+function parsePlace(text){
+ const match=text.match(/https?:\/\/[^\s<>"]+/i)
+ if(!match)return null
+ try{
+  const u=new URL(match[0])
+  if(u.username||u.password||u.port)return null
+  const short=u.hostname==='maps.app.goo.gl'||(u.hostname==='goo.gl'&&u.pathname.startsWith('/maps/'))
+  const google=/^(?:(?:www|maps)\.)?google\.(?:com|co\.jp|co\.kr|com\.tw|co\.uk|de|fr|ca|com\.au)$/.test(u.hostname)
+  if(short?!u.pathname.split('/').filter(Boolean).length:(!google||(!u.hostname.startsWith('maps.')&&!/^\/maps(?:\/|$)/.test(u.pathname))))return null
+  if(/\/placelists\/|\/maps\/dir\/|!11m2!2s/.test(u.pathname)&&!u.pathname.includes('/place/'))return null
+  const segment=u.pathname.match(/\/maps\/(?:place|search)\/([^/]+)/)?.[1]
+  const hint=text.slice(0,match.index).trim().split('\n')[0].replace(/\s*[·|–-]\s*Google (Maps|지도).*$/i,'').trim()
+  const label=segment?decodeURIComponent(segment.replace(/\+/g,' ')):u.searchParams.get('query')||u.searchParams.get('q')||''
+  const name=hint||(/^(@|data=|place_id:|[-\d.]+,)/i.test(label)?'':label)
+  const id=u.searchParams.get('query_place_id')||u.pathname.match(/!1s(0x[\da-f]+:0x[\da-f]+)/i)?.[1]
+  return {url:u.href,name,key:id|| (short?u.hostname+u.pathname.replace(/\/$/,''):u.origin+u.pathname+'?'+label)}
+ }catch{return null}
+}
+function addMapFood(){
+ dialog('지도 링크로 맛집 추가',`<label>Google 지도 공유 링크<textarea name="link" rows="3" required placeholder="https://maps.app.goo.gl/…"></textarea></label>
+ <div id="mapHint" aria-live="polite"></div>${field('가게 이름','name','','text','placeholder="나중에 입력해도 돼요"')}${categoryField({})}${field('메모','note','','text','')}
+ <p class="muted">맛집 후보로 저장합니다. 끼니에서 선택하면 일정에 표시됩니다.</p>`,v=>{
+  const p=parsePlace(v.link)
+  const hint=$('#mapHint')
+  if(!p){hint.textContent='Google 지도에서 장소 한 곳의 공유 링크를 붙여넣으세요.';return false}
+  const name=v.name.trim()||p.name||'지도 맛집 · '+new URL(p.url).pathname.split('/').filter(Boolean).at(-1)?.slice(-8)
+  const found=data.items.find(o=>food(o)&&(o.name.trim().toLowerCase()===name.toLowerCase()||parsePlace(o.url||'')?.key===p.key))
+  if(found){hint.textContent='이미 등록된 맛집입니다 · '+found.name;return false}
+  const entry={name,url:p.url,note:v.note.trim(),cuisine:v.cuisine,unscheduled:true,day:0,time:'12:00',type:2,opt:''}
+  if(cuisine(entry)==='카페·디저트')entry.type=3
+  const i=data.items.push(entry)-1
+  foodFilter=''
+  requestAnimationFrame(()=>showPlace('food'+i))
+ })
+ const {link,name}=form.elements
+ let last=''
+ link.oninput=()=>{
+  const p=parsePlace(link.value)
+  if(!name.value||name.value===last)name.value=last=p?.name||''
+  $('#mapHint').innerHTML=p?anchor(p,'지도에서 확인','chip')+(p.name?'':'<p class="muted">상호가 없는 링크는 임시 이름으로 저장됩니다.</p>'):''
+ }
+ link.focus()
+}
+
 function importFoods(shopping=false){
  dialog(shopping?'쇼핑 목록 가져오기':'맛집 목록 가져오기','<p>Google 지도에서 복사한 목록이나 한 줄에 한 곳씩 적은 상호를 붙여넣으세요. Google Takeout의 저장됨 CSV도 사용할 수 있습니다.</p><input type="file" id="csv" accept=".csv"><textarea id="paste" rows="6" style="width:100%;margin-top:12px" placeholder="상호 · 음식 종류"></textarea><p class="muted">이름이 같은 곳은 건너뜁니다. 분류가 불분명한 곳은 선택해 주세요.</p><div id="preview"></div>',()=>{
  const selected=Array.from(form.querySelectorAll('input:checked'),el=>pending[+el.value])
