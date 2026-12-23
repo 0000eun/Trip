@@ -21,7 +21,7 @@ function editEntry(link,i){
  if(!link)h+=select('날짜','day',Array.from({length:data.days},(_,j)=>[j,date(j)]),o.day)+field('시간','time',o.time,'time')+select('분류','type',cats.map((c,j)=>[j,c]),o.type)+field('위치 / 주소','address',o.address,'text','')+field('기본 정보','info',o.info,'text','')+field('메모 / TIP','note',o.note,'text','')+field('비용 (원)','krw',o.krw,'number','min=0')+field('예상 비용 (엔)','cost',o.cost,'number','min=0')
  if(!link&&[2,3].includes(o.type))h+=categoryField(o)+select('일정 반영','unscheduled',[['0','일정에 포함'],['1','맛집 후보로만 보관']],o.unscheduled?'1':'0')
  h+=field('링크 URL','url',o.url,'url',(link?'required ':'')+'pattern="https?://.+"')+optionField(o)
- dialog(link?'링크 관리':'일정 관리',h,v=>{if(!link){if(o.fromList)v.fromList=true;if(o.mapId&&o.name===v.name)v.mapId=o.mapId;v.unscheduled=v.unscheduled==="1";v.day=+v.day;v.type=+v.type;v.cost=+v.cost}
+ dialog(link?'링크 관리':'일정 관리',h,v=>{if(!link){if(o.fromList)v.fromList=true;if(Number.isInteger(o.mealSlot)&&v.time===o.time)v.mealSlot=o.mealSlot;if(o.mapId&&o.name===v.name)v.mapId=o.mapId;v.unscheduled=v.unscheduled==="1";v.day=+v.day;v.type=+v.type;v.cost=+v.cost}
  if(i==null)arr.push(v);else arr[i]=v},i!=null?()=>arr.splice(i,1):null)
 }
 function optionField(o){return select('포함 조건','opt',[['','항상 포함'],...data.groups.flatMap(g=>g.opts.map(v=>[v,g.name+' · '+v]))],o.opt)}

@@ -169,7 +169,7 @@ async function startTrip(){
     if(pending&&!conflict)flush()
    }else{
     data=saved||seed
-    if(saved)addMapPlaces(data,seed)
+    if(saved){addMapPlaces(data,seed);mergeRoute(data,seed)}
     rememberTrip()
     showCloud('공유본 · 수정은 이 기기에만 저장')
    }
@@ -242,4 +242,30 @@ function shareTrip(){
   catch{$('#copyUrl').select();$('#copyResult').textContent='선택된 주소를 복사해 주세요.'}
  }
  if($('#sendLink'))$('#sendLink').onclick=()=>navigator.share({title:'여행 일정',url}).catch(()=>{})
+}
+
+function mergeRoute(local,seed){
+ if(!seed.routeDiff||local.routeVersion===seed.routeVersion||local.start!==seed.start||local.days!==seed.days)return
+ const group=seed.groups.at(-1)
+ if(local.groups.some(g=>g.opts.some(v=>group.opts.includes(v))))return
+ for(const patch of seed.routeDiff){
+  const row=local.items.find(o=>o.name===patch.name&&o.day===patch.day&&o.opt===patch.opt)
+  if(!row)continue
+  for(const k of Object.keys(patch.before)){
+   if(row[k]===patch.before[k])row[k]=seed.items[patch.i][k]
+  }
+  for(const k of ['mapId','mealSlot','cuisine','fromList']){
+   const source=seed.items[patch.i]
+   if(source[k]!==undefined&&row[k]===undefined&&row.name===source.name)row[k]=source[k]
+  }
+ }
+ local.items.push(...seed.items.slice(seed.routeAdd))
+ local.groups.push(group)
+ if(local.groups[0]?.name===seed.groups[0].name&&local.groups[0].pick===0)local.groups[0].pick=1
+ for(const scene of local.scenes){
+  scene.p.push(0)
+  if(scene.name==='정시 도착'&&scene.p[0]===0)scene.p[0]=1
+ }
+ if(!local.links.some(o=>o.url===seed.links.at(-1).url))local.links.push(seed.links.at(-1))
+ local.routeVersion=seed.routeVersion
 }

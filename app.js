@@ -25,7 +25,7 @@ ${page===6?notePage():page===5?flights():page===4?budget():page?places():`<div c
 <p class="muted">이동 시간은 지역별 계획용 여유 시간입니다. 길찾기에서 실제 경로를 확인하세요.</p>${rows.map((o,k)=>`${day<0&&rows.find(a=>a.day===o.day)===o?'<h3>Day '+(o.day+1)+' · '+date(o.day)+'</h3>':''}${leg(rows[k-1],o)}<div class="row" id="stop${k}"><div class="time">${esc(o.time)}</div><div class="dot"></div><article><div class="badge" style="color:${colors[o.type]};background:${colors[o.type]}17">${icon(o.flight?'Plane':symbols[o.type])}</div><div class="content"><b>${esc(o.name)}</b> ${o.opt?'<small class="green"> · '+esc(o.opt)+'</small>':''}${o.flight?flightSummary(o):''}<p>${esc(o.note)}</p>${o.url?anchor(o,icon('MapPin')+' 지도 / 링크','chip'):''}</div>${btn('Ellipsis','editEntry(false,'+(o.sourceIndex??d.items.indexOf(o))+')')}</article></div>`).join('')||'<p class="box">선택한 조합에 일정을 추가해 보세요.</p>'}</section>
 <aside><div class="box"><h2 class="flex">${icon('GitFork')}끼니 · 일정 조합 <button class="toggle muted" onclick="document.body.classList.toggle('expanded');this.textContent=document.body.classList.contains('expanded')?'접기':'펼치기'">${document.body.classList.contains('expanded')?'접기':'펼치기'}</button> ${btn('Plus','group()','옵션 추가','push green muted')}</h2>
 ${meals()}
-${d.groups.map((g,i)=>g.opts.some(v=>d.items.some(o=>o.opt===v&&mealKey(o)))?'':`<div class="flex" style="margin:20px 0 4px"><b>${esc(g.name)}</b>${btn('Pencil','group('+i+')','','muted push')}</div><div class="flex">${g.opts.map((v,j)=>`<button class="choice ${g.pick===j?'selected':''}" onclick="data.groups[${i}].pick=${j};commit()"><span class="radio" style="flex:none"></span>${esc(v)}</button>`).join('')}</div>`).join('')}
+${d.groups.map((g,i)=>!g.showWithMeals&&g.opts.some(v=>d.items.some(o=>o.opt===v&&mealKey(o)))?'':`<div class="flex" style="margin:20px 0 4px"><b>${esc(g.name)}</b>${btn('Pencil','group('+i+')','','muted push')}</div><div class="flex">${g.opts.map((v,j)=>`<button class="choice ${g.pick===j?'selected':''}" onclick="data.groups[${i}].pick=${j};commit()"><span class="radio" style="flex:none"></span>${esc(v)}</button>`).join('')}</div>`).join('')}
 <div class="flex" style="border-top:1px solid #eee;padding-top:17px;margin-top:20px"><b>시나리오</b>${btn('Bookmark','scene()','현재 조합 저장','green push muted')}</div>
 ${d.scenes.map((s,i)=>`<div class="flex link"><button onclick="restore(${i})">${esc(s.name)}</button>${btn('Ellipsis','scene('+i+')','','push')}</div>`).join('')}</div>
 <div class="box"><h2 class="flex">${icon('Link')}링크 모음 ${btn('Plus','editEntry(true)','','push green')}</h2>${d.links.filter(active).map(o=>`<div class="flex link">${anchor(o,icon('Bookmark')+esc(o.name))}${btn('Ellipsis','editEntry(true,'+d.links.indexOf(o)+')','','muted')}</div>`).join('')}</div></aside></div>`}<footer class="flex"><small>${status}</small>${btn('FilePlus','details(true)','새 여행','btn push')}</footer><small>영업시간과 교통편은 여행 메모 기준이며 방문 전 확인이 필요합니다.</small><p><small><a href="https://commons.wikimedia.org/wiki/File:Night_Views_from_Mount_Sarakura_20170527-4.jpg">사진 © Suicasmo · CC BY-SA 4.0 · 크기 조정</a></small></p>`
@@ -104,6 +104,7 @@ let mealDay=0
 const food=o=>o.type===2||o.type===3
 function mealKey(o){
  if(!food(o)||o.unscheduled)return ''
+ if(Number.isInteger(o.mealSlot))return o.day+'-'+o.mealSlot
  const h=mins(o.time)
  return o.day+'-'+(h<600?0:h<735?1:h<840?(o.type===3?2:1):h<1020?2:h<1200?3:4)
 }
@@ -179,7 +180,7 @@ function leg(a,b){
  if(/JR 고쿠라역/.test(b.name))return ''
  const pa=placeOf(a),pb=placeOf(b)
  const meters=pa&&pb?Math.round(Math.hypot((pa.coords[0]-pb.coords[0])*111000,(pa.coords[1]-pb.coords[1])*92400)):null
- const duration=meters!==null&&!train?Math.max(5,Math.ceil(meters*1.3/70/5)*5):!x||!y?0:train?45:x===y?10:x===2&&y===4||y===2&&x===4?15:20
+ const duration=a.walkBuffer||b.walkBuffer?15:meters!==null&&!train?Math.max(5,Math.ceil(meters*1.3/70/5)*5):!x||!y?0:train?45:x===y?10:x===2&&y===4||y===2&&x===4?15:20
  const link='https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent(locationName(a))+'&destination='+encodeURIComponent(locationName(b))+'&travelmode='+(train?'transit':'walking')
  const leave=mins(b.time)-duration
  const label=duration&&Number.isFinite(leave)&&leave>=0?(train?'JR 포함 ':'도보 ')+duration+'분 여유 · '+(leave<=mins(a.time)?'시간 조정 필요':String(Math.floor(leave/60)).padStart(2,'0')+':'+String(leave%60).padStart(2,'0')+' 출발 권장'):'이동 시간 확인'
