@@ -46,7 +46,8 @@ function scene(i){
 function restore(i){data.meals=structuredClone(data.scenes[i].meals||{});data.groups.forEach((g,j)=>g.pick=data.scenes[i].p[j]);commit()}
 function commit(){
  const str=JSON.stringify(data,null,2),handle=file
- try{localStorage.setItem(storageKey,str);status='브라우저 저장됨'}catch{status='저장 실패 · 파일로 저장하세요'}
+ if(owner)queueSave()
+ else try{localStorage.setItem(storageKey,str);status='브라우저 저장됨'}catch{status='저장 실패 · 파일로 저장하세요'}
  if(handle){status='저장 중';queue=queue.then(async()=>{const out=await handle.createWritable();await out.write(str);await out.close();if(handle===file){status='파일 자동 저장됨';render()}}).catch(()=>{if(handle===file){file=null;status='파일 저장 실패';render()}})}
  render()
 }
@@ -343,7 +344,7 @@ function notePage(){
  const notes=Array.isArray(data.notes)?data.notes:[]
  const cards=notes.map((n,i)=>({n,i})).sort((a,b)=>Number(b.n.pinned)-Number(a.n.pinned)||b.i-a.i)
  return `<div class="heading flex"><h2>개인 메모</h2><small>${notes.length}개</small>${btn('Plus','editNote()','메모 추가','primary push')}</div>
- <p class="muted">고정한 메모는 일정표 위에도 표시됩니다. 이 브라우저와 여행 파일에 저장되며 파일을 공유하면 메모도 함께 전달됩니다.</p>
+ <p class="muted">고정한 메모는 일정표 위에도 표시됩니다. 본인용에서는 DB에도 저장되며 파일을 공유하면 메모도 함께 전달됩니다.</p>
  ${cards.length?'<input class="noteSearch" type="search" placeholder="제목, 메모, 링크 검색" aria-label="메모 검색" oninput="filterNotes(this.value)">':''}
  <div class="places notes">${cards.map(({n,i})=>{
  const url=noteLink(n.url),kind=noteKind(url),preview=youtubePreview(url)

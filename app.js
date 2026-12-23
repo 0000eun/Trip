@@ -17,8 +17,8 @@ if(autoFocus&&now.index>=0)day=now.index
 if(now.index<0)autoFocus=false
 $('#topbar').innerHTML=`<div class="flex logo">${icon('Send')}Triplog</div><div class="push"></div><small class="flex">${icon('CloudCheck')}${status}</small>${btn('FolderOpen','openTrip()','열기','btn')}${btn('Download','saveAs()','파일 저장','primary')}`
 let rows=itinerary().filter(o=>day<0||o.day===day)
-$('main').innerHTML=`<section class="hero"><small class="flex">${icon('MapPin')} ${d.demo?'예시 여행':'나의 여행'} · ${d.days-1}박 ${d.days}일</small><h1 class="flex">${esc(d.title)} ${btn('Pencil','details()')}</h1><div class="flex">${icon('CalendarDays')}${esc(d.start.slice(0,4))}.${date(0)} — ${date(d.days-1)}</div>${isPersonal&&/^#[0-9a-f]{64}$/i.test(location.hash)?btn('Link','shareTrip()','여행 링크 공유','shareTrip'):''}</section>
-<div class="tabs">${['전체 일정','숙소','맛집','쇼핑','예산','항공','개인 메모'].map((n,i)=>`<button class="${page===i?'current':''}" onclick="foodFilter='';page=${i};render()">${n}</button>`).join('')}</div>
+$('main').innerHTML=`<section class="hero"><small class="flex">${icon('MapPin')} ${d.demo?'예시 여행':'나의 여행'} · ${d.days-1}박 ${d.days}일</small><h1 class="flex">${esc(d.title)} ${btn('Pencil','details()')}</h1><div class="flex">${icon('CalendarDays')}${esc(d.start.slice(0,4))}.${date(0)} — ${date(d.days-1)}</div>${isPersonal&&/^[0-9a-f]{64}$/i.test(shareKey)?btn('Link','shareTrip()','여행 링크 공유','shareTrip'):''}</section>
+${syncBar()}<div class="tabs">${['전체 일정','숙소','맛집','쇼핑','예산','항공','개인 메모'].map((n,i)=>`<button class="${page===i?'current':''}" onclick="foodFilter='';page=${i};render()">${n}</button>`).join('')}</div>
 ${page===0?pinnedNotes():''}
 ${page===6?notePage():page===5?flights():page===4?budget():page?places():`<div class="grid"><section>${rail(rows)}<nav><button class="${day<0?'on':''}" onclick="followClock=false;day=-1;render()">전체<small>${d.days}일</small></button>${Array.from({length:d.days},(_,i)=>`<button class="${i===day?'on':''}" onclick="followClock=false;day=${i};render()">Day ${i+1}<small>${date(i)}</small></button>`).join('')}</nav>
 <div class="flex heading"><h2>${day<0?'전체 일정':'하루 일정'}</h2><small>${rows.length}개</small>${now.index>=0?'<button class="clock" onclick="jumpNow()">지금으로</button>':''}${btn('Plus','editEntry(false)','일정 추가','primary push')}</div>
@@ -89,6 +89,7 @@ function tickRail(){
 }
 let currentDateIndex=-2
 function updateClock(){
+ if(isPersonal&&!$(".hero"))return
  const n=japanNow()
  if(n.index!==currentDateIndex&&page===0&&!modal.open){
   currentDateIndex=n.index
