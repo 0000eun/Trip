@@ -22,7 +22,7 @@ ${syncBar()}<div class="tabs">${['전체 일정','숙소','맛집','쇼핑','예
 ${page===0?pinnedNotes():''}
 ${page===6?notePage():page===5?flights():page===4?budget():page?places():`<div class="grid"><section>${rail(rows)}<nav><button class="${day<0?'on':''}" onclick="followClock=false;day=-1;render()">전체<small>${d.days}일</small></button>${Array.from({length:d.days},(_,i)=>`<button class="${i===day?'on':''}" onclick="followClock=false;day=${i};render()">Day ${i+1}<small>${date(i)}</small></button>`).join('')}</nav>
 <div class="flex heading"><h2>${day<0?'전체 일정':'하루 일정'}</h2><small>${rows.length}개</small>${now.index>=0?'<button class="clock" onclick="jumpNow()">지금으로</button>':''}${btn('Plus','editEntry(false)','일정 추가','primary push')}</div>
-<p class="muted">이동 시간은 지역별 계획용 여유 시간입니다. 길찾기에서 실제 경로를 확인하세요.</p>${rows.map((o,k)=>`${day<0&&rows.find(a=>a.day===o.day)===o?'<h3>Day '+(o.day+1)+' · '+date(o.day)+'</h3>':''}${leg(rows[k-1],o)}<div class="row" id="stop${k}"><div class="time">${esc(o.time)}</div><div class="dot"></div><article><div class="badge" style="color:${colors[o.type]};background:${colors[o.type]}17">${icon(o.flight?'Plane':symbols[o.type])}</div><div class="content"><b>${esc(o.name)}</b> ${o.opt?'<small class="green"> · '+esc(o.opt)+'</small>':''}${o.flight?flightSummary(o):''}<p>${esc(o.note)}</p>${o.url?anchor(o,icon('MapPin')+' 지도 / 링크','chip'):''}</div>${btn('Ellipsis','editEntry(false,'+(o.sourceIndex??d.items.indexOf(o))+')')}</article></div>`).join('')||'<p class="box">선택한 조합에 일정을 추가해 보세요.</p>'}</section>
+<p class="muted">이동 시간은 지역별 계획용 여유 시간입니다. 길찾기에서 실제 경로를 확인하세요.</p>${rows.map((o,k)=>`${day<0&&rows.find(a=>a.day===o.day)===o?'<h3>Day '+(o.day+1)+' · '+date(o.day)+'</h3>':''}${leg(rows[k-1],o)}<div class="row" id="stop${k}"><div class="time">${esc(o.time)}</div><div class="dot"></div><article><div class="badge" style="color:${colors[o.type]};background:${colors[o.type]}17">${icon(o.flight?'Plane':symbols[o.type])}</div><div class="content"><b>${esc(o.name)}</b> ${o.opt?'<small class="green"> · '+esc(o.opt)+'</small>':''}${o.flight?flightSummary(o):''}<p>${esc(o.note)}</p>${o.url?anchor(o,icon('MapPin')+' 지도 / 링크','chip'):''}${mealChoices(o)}</div>${btn('Ellipsis','editEntry(false,'+(o.sourceIndex??d.items.indexOf(o))+')')}</article></div>`).join('')||'<p class="box">선택한 조합에 일정을 추가해 보세요.</p>'}</section>
 <aside><div class="box"><h2 class="flex">${icon('GitFork')}끼니 · 일정 조합 <button class="toggle muted" onclick="document.body.classList.toggle('expanded');this.textContent=document.body.classList.contains('expanded')?'접기':'펼치기'">${document.body.classList.contains('expanded')?'접기':'펼치기'}</button> ${btn('Plus','group()','옵션 추가','push green muted')}</h2>
 ${meals()}
 ${d.groups.map((g,i)=>!g.showWithMeals&&g.opts.some(v=>d.items.some(o=>o.opt===v&&mealKey(o)))?'':`<div class="flex" style="margin:20px 0 4px"><b>${esc(g.name)}</b>${btn('Pencil','group('+i+')','','muted push')}</div><div class="flex">${g.opts.map((v,j)=>`<button class="choice ${g.pick===j?'selected':''}" onclick="data.groups[${i}].pick=${j};commit()"><span class="radio" style="flex:none"></span>${esc(v)}</button>`).join('')}</div>`).join('')}
@@ -119,7 +119,7 @@ function slots(d){
   const key=d+'-'+j,pool=original.filter(o=>mealKey(o)===key)
   const base=pool.find(active),custom=data.meals?.[key],time=custom?.time||base?.time||pool[0]?.time||['08:30','12:00','15:00','18:30','21:00'][j]
   if(!pool.length&&!custom&&hasFlights.some(o=>o.kind==='가는 편'&&time<o.arrive||o.kind==='오는 편'&&time>=o.depart))return []
-  const pick=custom?data.items.find(o=>food(o)&&o.name===custom.name):base
+  const pick=custom?(pool.find(o=>o.name===custom.name)||data.items.find(o=>food(o)&&o.name===custom.name)):base
   return [{key,label,j,pool,time,pick,custom}]
  })
 }
@@ -138,6 +138,16 @@ function pickMeal(key,value,time){
  if(value==='komeda'||value==='doutor'){
   const [name,q]=value==='komeda'?['코메다 커피 · 가쓰야마공원','コメダ珈琲店 北九州勝山公園店']:['도토루 · 우오마치','ドトールコーヒーショップ 小倉魚町店']
   value=data.items.push({day:0,name,type:3,unscheduled:true,note:'아침 후보 · 방문 전 지점과 영업시간 확인',time:'08:30',url:map(q),opt:''})-1
+ }
+ const slot=choiceSlot(key)
+ if(value!=='skip'&&slot){
+  const next=value==='reset'?slot.pool.find(active):data.items[+value]
+  const names=mealAlternatives(slot).map(o=>o.name)
+  const index=names.indexOf(next?.name)
+  if(index>=0&&slot.pick)names[index]=slot.pick.name
+  else if(index>=0)names.splice(index,1)
+  data.mealOptions??={}
+  data.mealOptions[key]=names
  }
  if(value==='reset')delete data.meals[key]
  else data.meals[key]={name:value==='skip'?'':data.items[+value].name,time}
@@ -201,4 +211,46 @@ function alignStops(){
  rail.style.top=first+'px'
  rail.style.height=Math.max(1,length)+'px'
  stops.forEach((stop,i)=>stop.style.top=100*(positions[i]-first)/Math.max(1,length)+'%')
+}
+
+function mealAlternatives(slot){
+ const options=data.mealOptions?.[slot.key]??slot.pool.map(o=>o.name)
+ const others=new Set(options)
+ others.delete(slot.pick?.name)
+ return [...others].map(name=>menuItems().find(o=>o.name===name)).filter(Boolean).slice(0,2)
+}
+function mealChoices(row){
+ if(!food(row))return ''
+ const key=row.assigned||mealKey(row)
+ const slot=slots(row.day).find(s=>s.key===key)
+ if(!slot||slot.pick?.name!==row.name)return ''
+ const choices=mealAlternatives(slot)
+ return `<div class="alternatives"><button type="button" class="altEdit" onclick="editChoices('${key}')">${icon(choices.length?'Pencil':'Plus')}${choices.length?'후보 편집':'식사 후보 추가'} · ${choices.length}/2</button>
+ ${choices.map((o,i)=>`<div class="altRow"><button type="button" onclick="chooseAlt('${key}',${i})"><small>후보 ${i+1}</small><b>${esc(o.name)}</b><span>선택</span></button>${anchor({url:noteLink(o.url)||map(o.name)},icon('MapPin')+'지도')}</div>`).join('')}</div>`
+}
+function choiceSlot(key){
+ return slots(currentSlotDay(key)).find(s=>s.key===key)
+}
+function editChoices(key){
+ const slot=choiceSlot(key)
+ const current=slot.pick
+ const previous=mealAlternatives(slot)
+ const options=menuItems().filter(o=>o.name!==current.name)
+ const rank=o=>slot.pool.some(p=>p.name===o.name)?0:cuisine(o)===cuisine(current)?1:o.type===current.type?2:3
+ options.sort((a,b)=>rank(a)-rank(b)||a.name.localeCompare(b.name,'ko'))
+ const menu=[['','후보 없음'],...options.map(o=>[o.name,o.name+' · '+cuisine(o)])]
+ dialog('식사 후보 편집',`<p>${date(currentSlotDay(key))} · ${esc(slot.time)} · ${slot.label}</p><b>현재 선택　${esc(current.name)}</b>`+
+ select('후보 1','first',menu,previous[0]?.name)+select('후보 2','second',menu,previous[1]?.name)+
+ '<p class="muted">후보는 맛집 탭에서 추가할 수 있어요. 일정과 예상 비용에는 선택한 한 곳만 반영됩니다.</p>',v=>{
+  const names=[v.first,v.second].filter(Boolean)
+  if(new Set(names).size!==names.length){alert('서로 다른 후보를 선택하세요.');return false}
+  data.mealOptions??={}
+  data.mealOptions[key]=names
+  followClock=false
+ })
+}
+function currentSlotDay(key){return Number(key.split('-')[0])}
+function chooseAlt(key,i){
+ const s=choiceSlot(key),candidate=mealAlternatives(s)[i]
+ if(candidate)pickMeal(key,String(data.items.indexOf(candidate)),s.time)
 }

@@ -41,9 +41,9 @@ function group(i){
 }
 function scene(i){
  let s=data.scenes[i]
- dialog('시나리오',field('이름','name',s?.name)+'<p>'+data.groups.map((g,j)=>esc(g.opts[s?s.p[j]:g.pick])).join(' · ')+'</p>',v=>{data.scenes[i??data.scenes.length]={...v,meals:s?s.meals:structuredClone(data.meals||{}),p:s?.p||data.groups.map(g=>g.pick)}},s?()=>data.scenes.splice(i,1):null)
+ dialog('시나리오',field('이름','name',s?.name)+'<p>'+data.groups.map((g,j)=>esc(g.opts[s?s.p[j]:g.pick])).join(' · ')+'</p>',v=>{data.scenes[i??data.scenes.length]={...v,mealOptions:s?s.mealOptions:structuredClone(data.mealOptions||{}),meals:s?s.meals:structuredClone(data.meals||{}),p:s?.p||data.groups.map(g=>g.pick)}},s?()=>data.scenes.splice(i,1):null)
 }
-function restore(i){data.meals=structuredClone(data.scenes[i].meals||{});data.groups.forEach((g,j)=>g.pick=data.scenes[i].p[j]);commit()}
+function restore(i){data.mealOptions=structuredClone(data.scenes[i].mealOptions||{});data.meals=structuredClone(data.scenes[i].meals||{});data.groups.forEach((g,j)=>g.pick=data.scenes[i].p[j]);commit()}
 function commit(){
  const str=JSON.stringify(data,null,2),handle=file
  if(owner)queueSave()
