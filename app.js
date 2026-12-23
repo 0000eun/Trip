@@ -167,7 +167,7 @@ function locationName(o){
 function area(o){
  if(placeOf(o))return placeOf(o).coords[0]>33.92?5:1
  const n=o.name
- if(/도토루|체크아웃 → 고쿠라|세인트시티|스시로|시로야|아카즈시|마츠모토|쿄우스시|우오마치|공항 리무진/.test(n))return 1
+ if(/아뮤플라자|도토루|체크아웃 → 고쿠라|세인트시티|스시로|시로야|아카즈시|마츠모토|쿄우스시|우오마치|공항 리무진/.test(n))return 1
  if(/리가로열|호텔 근처|짐 보관/.test(n))return 2
  if(/고쿠라성|리버워크|몽벨|가쓰야마공원/.test(n))return 3
  if(/이나카안/.test(n))return 4
@@ -180,10 +180,10 @@ function leg(a,b){
  if(/JR 고쿠라역/.test(b.name))return ''
  const pa=placeOf(a),pb=placeOf(b)
  const meters=pa&&pb?Math.round(Math.hypot((pa.coords[0]-pb.coords[0])*111000,(pa.coords[1]-pb.coords[1])*92400)):null
- const duration=a.walkBuffer||b.walkBuffer?15:meters!==null&&!train?Math.max(5,Math.ceil(meters*1.3/70/5)*5):!x||!y?0:train?45:x===y?10:x===2&&y===4||y===2&&x===4?15:20
+ const duration=/세인트시티/.test(a.name)&&/아뮤플라자/.test(b.name)?5:a.walkBuffer||b.walkBuffer?15:meters!==null&&!train?Math.max(5,Math.ceil(meters*1.3/70/5)*5):!x||!y?0:train?45:x===y?10:x===2&&y===4||y===2&&x===4?15:20
  const link='https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent(locationName(a))+'&destination='+encodeURIComponent(locationName(b))+'&travelmode='+(train?'transit':'walking')
  const leave=mins(b.time)-duration
- const label=duration&&Number.isFinite(leave)&&leave>=0?(train?'JR 포함 ':'도보 ')+duration+'분 여유 · '+(leave<=mins(a.time)?'시간 조정 필요':String(Math.floor(leave/60)).padStart(2,'0')+':'+String(leave%60).padStart(2,'0')+' 출발 권장'):'이동 시간 확인'
+ const label=duration&&Number.isFinite(leave)&&leave>=0?(train?'JR 포함 ':'도보 ')+duration+'분 여유 · '+(leave<mins(a.time)?'시간 조정 필요':String(Math.floor(leave/60)).padStart(2,'0')+':'+String(leave%60).padStart(2,'0')+' 출발 권장'):'이동 시간 확인'
  return `<div class="leg">${anchor({url:link},(meters!==null?'직선 '+(meters>=1000?(meters/1000).toFixed(1)+'km':meters+'m')+' · ':'')+label+' ↗','')}</div>`
 }
 

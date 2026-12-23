@@ -169,7 +169,7 @@ async function startTrip(){
     if(pending&&!conflict)flush()
    }else{
     data=saved||seed
-    if(saved){addMapPlaces(data,seed);mergeRoute(data,seed)}
+    if(saved){addMapPlaces(data,seed);mergeRoute(data,seed);mergeShopping(data,seed)}
     rememberTrip()
     showCloud('공유본 · 수정은 이 기기에만 저장')
    }
@@ -259,7 +259,7 @@ function mergeRoute(local,seed){
    if(source[k]!==undefined&&row[k]===undefined&&row.name===source.name)row[k]=source[k]
   }
  }
- local.items.push(...seed.items.slice(seed.routeAdd))
+ local.items.push(...seed.items.slice(seed.routeAdd,seed.shoppingPatch?.start))
  local.groups.push(group)
  if(local.groups[0]?.name===seed.groups[0].name&&local.groups[0].pick===0)local.groups[0].pick=1
  for(const scene of local.scenes){
@@ -268,4 +268,20 @@ function mergeRoute(local,seed){
  }
  if(!local.links.some(o=>o.url===seed.links.at(-1).url))local.links.push(seed.links.at(-1))
  local.routeVersion=seed.routeVersion
+}
+
+function mergeShopping(local,seed){
+ if(!seed.shoppingPatch||local.shoppingVersion||local.start!==seed.start||local.days!==seed.days)return
+ const {before,start}=seed.shoppingPatch
+ before.forEach((prev,k)=>{
+  const o=local.items.find(x=>x.name===prev.name&&x.day===prev.day)
+  if(!o)return
+  const revised=seed.items.find(x=>x.day===prev.day&&(prev.mapId?x.mapId===prev.mapId:x.name===prev.name))
+  if(!revised)return
+  for(const key of Object.keys(revised))if(o[key]===prev[key])o[key]=revised[key]
+ })
+ for(const item of seed.items.slice(start)){
+  if(!local.items.some(o=>o.name===item.name&&o.day===item.day))local.items.push(item)
+ }
+ local.shoppingVersion=seed.shoppingVersion
 }
