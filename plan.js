@@ -94,9 +94,7 @@ async function flush(){
  try{
   while(pending){
    const snapshot=JSON.stringify(data)
-   const notes=JSON.parse(snapshot).notes||[]
-   const feed=await seal(JSON.stringify(notes.map(({title,body,url,pinned})=>({title,body,url,pinned}))),noteCipher)
-   const row=await requestPlan(await seal(snapshot),false,feed)
+   const row=await requestPlan(await seal(snapshot))
    if(!row){conflict=true;showCloud('다른 기기 변경 확인 필요');return}
    revision=row.revision
    pending=JSON.stringify(data)!==snapshot
@@ -125,9 +123,9 @@ async function refreshCloud(){
 function syncMenu(){
  const old=readTrip('triplog.personal.1')
  form.innerHTML=`<h2 class="flex">DB 동기화 ${btn('X','modal.close()','','push')}</h2><p>${esc(cloudStatus)} · 버전 ${revision}</p>
- <p>일정, 항공, 숙소, 맛집, 쇼핑, 예산과 메모를 하나의 여행으로 저장합니다. 본인용 메모는 공유 링크에도 표시됩니다.</p>
+ <p>일정과 예산은 본인용 DB에 저장됩니다. 메모는 공유 링크에서 함께 편집합니다.</p>
  ${conflict?'<p>다른 기기에서 먼저 저장했습니다. 필요하면 파일 저장으로 백업 후 선택하세요.</p><button type="button" class="btn" onclick="resolveSync(false)">DB 내용 불러오기</button><button type="button" class="btn" onclick="resolveSync(true)">이 기기 내용으로 DB 교체</button>':'<button type="button" class="btn" onclick="modal.close();refreshCloud()">지금 동기화</button>'}
- ${old&&old.items&&!conflict?'<button class="btn" type="button" id="migrate">여행 전체 교체 · 메모 '+(old.notes?.length||0)+'개</button>':''}
+ ${old&&old.items&&!conflict?'<button class="btn" type="button" id="migrate">여행 전체 교체</button>':''}
  ${!conflict&&localNoteCandidates().length?'<button type="button" class="primary" onclick="modal.close();importDeviceNotes()">메모만 가져오기</button>':''}
  <button type="button" class="btn" onclick="modal.close();saveAs()">파일 저장</button>`
  if($('#migrate'))$('#migrate').onclick=()=>{
@@ -163,7 +161,7 @@ async function startTrip(){
    if(!row)throw Error('key')
    const seed=await unseal(row.payload)
    noteCipher=await crypto.subtle.importKey('raw',await digest('notes:'+await unseal(row.note_key)),'AES-GCM',false,['encrypt','decrypt'])
-   if(!owner&&row.note_feed)sharedNotes=await unseal(row.note_feed,noteCipher)
+   await loadBoard()
    revision=row.revision
    if(owner){
     data=seed;connected=true
@@ -179,7 +177,7 @@ async function startTrip(){
     data=saved||seed
     if(saved){addMapPlaces(data,seed);mergeRoute(data,seed);mergeShopping(data,seed)}
     rememberTrip()
-    showCloud('공유본 · 수정은 이 기기에만 저장')
+    showCloud('메모는 공동 편집 · 일정 수정은 이 기기에만 저장')
    }
   }
   day=-1;render()
@@ -242,7 +240,7 @@ function recoverTrip(){
 }
 function shareTrip(){
  const url=location.origin+location.pathname+'?plan=1&v=2#'+shareKey
- form.innerHTML=`<h2 class="flex">여행 링크 공유${btn('X','modal.close()','','push')}</h2><p>링크를 가진 사람은 여행 일정과 예산을 볼 수 있습니다. 본인용에서 저장한 메모도 볼 수 있습니다.</p><label>원본 여행 링크<input readonly id="copyUrl" value="${esc(url)}"></label><div class="flex"><button type="button" id="copyLink" class="primary">링크 복사</button>${navigator.share?'<button type="button" id="sendLink" class="btn">공유하기</button>':''}</div><p id="copyResult" role="status"></p>`
+ form.innerHTML=`<h2 class="flex">여행 링크 공유${btn('X','modal.close()','','push')}</h2><p>링크를 가진 사람은 여행 일정과 예산을 볼 수 있습니다. 메모는 모두가 읽고 수정할 수 있습니다.</p><label>원본 여행 링크<input readonly id="copyUrl" value="${esc(url)}"></label><div class="flex"><button type="button" id="copyLink" class="primary">링크 복사</button>${navigator.share?'<button type="button" id="sendLink" class="btn">공유하기</button>':''}</div><p id="copyResult" role="status"></p>`
  form.onsubmit=e=>e.preventDefault()
  modal.showModal()
  $('#copyLink').onclick=async()=>{

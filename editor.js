@@ -385,14 +385,51 @@ function noteKind(raw){
 function noteHeading(n){
  return n.title||n.body?.split('\n')[0]?.slice(0,40)||noteKind(n.url)
 }
-function visibleNotes(){
- const local=data.notes||[]
- const key=n=>JSON.stringify([n.title,n.body,n.url])
- const seen=new Set(local.map(key))
- return local.concat(sharedNotes.filter(n=>!seen.has(key(n))))
+let boardRev=-1,boardBusy=false,boardStatus='메모 연결 대기'
+async function boardRequest(body={}){
+ const res=await fetch(endpoint.replace(/triplog_plans$/,'rpc/triplog_memo_board'),{
+  method:'POST',headers:{apikey:publishable,'x-triplog-access':access,'Content-Type':'application/json'},
+  body:JSON.stringify(body),referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000)})
+ if(!res.ok)throw Error('memo')
+ return res.json()
+}
+async function loadBoard(silent=false){
+ if(!noteCipher||boardBusy)return
+ boardBusy=true
+ try{
+  const row=await boardRequest()
+  if(row.rev!==boardRev){
+   const notes=row.ciphertext?await unseal(row.ciphertext,noteCipher):[]
+   if(!Array.isArray(notes)||modal.open)return
+   sharedNotes=notes;boardRev=row.rev
+  }
+  if(!silent)boardStatus='공유 메모 · DB 연결됨'
+ }catch{boardStatus='메모 연결 실패 · 다시 불러오세요'}
+ finally{boardBusy=false}
+}
+async function saveBoard(notes){
+ if(boardBusy||boardRev<0){alert('먼저 메모를 다시 불러오세요.');return}
+ boardBusy=true
+ const buttons=[...form.querySelectorAll('button')]
+ buttons.forEach(b=>b.disabled=true)
+ try{
+  const sealed=await seal(JSON.stringify(notes),noteCipher)
+  const row=await boardRequest({expected:boardRev,sealed})
+  if(row.ciphertext!==sealed)throw Error()
+  sharedNotes=notes;boardRev=row.rev;boardStatus='공유 메모 · DB 저장 완료'
+  modal.close();render()
+ }catch{alert('메모를 저장하지 못했습니다. 연결을 확인하거나 작성 내용을 복사한 뒤 최신 메모를 불러오세요.')}
+ finally{boardBusy=false;buttons.forEach(b=>b.disabled=false)}
+}
+function visibleNotes(){return noteCipher?sharedNotes:data.notes||[]}
+function pinMemo(i){
+ const notes=structuredClone(visibleNotes())
+ notes[i].pinned=!notes[i].pinned
+ if(noteCipher)return saveBoard(notes)
+ data.notes=notes;commit()
 }
 function pinnedNotes(){
- const links=visibleNotes().map((n,i)=>n.pinned?(noteLink(n.url)?anchor({url:noteLink(n.url)},icon('Bookmark')+esc(noteHeading(n)),'chip'):`<button class="chip" onclick="${i<(data.notes?.length||0)?'editNote('+i+')':'page=6;render()'}">${icon('Bookmark')}${esc(noteHeading(n))}</button>`):'').join('')
+ const links=visibleNotes().map((n,i)=>n.pinned?(noteLink(n.url)?anchor({url:noteLink(n.url)},icon('Bookmark')+esc(noteHeading(n)),'chip'):`<button class="chip" onclick="${'editNote('+i+')'}">${icon('Bookmark')}${esc(noteHeading(n))}</button>`):'').join('')
  return links?`<div class="quick">${links}</div>`:''
 }
 function youtubePreview(raw){
@@ -415,9 +452,9 @@ function youtubePreview(raw){
 }
 function localNoteCandidates(){
  const key=n=>JSON.stringify([n.title,n.body,n.url].map(s=>(s||'').trim()))
- const seen=new Set((data.notes||[]).map(key)),result=[]
- for(const [store,label] of [['triplog.personal.1','공유본'],['triplog1','일반 화면']]){
-  const source=readTrip(store)
+ const seen=new Set(visibleNotes().map(key)),result=[]
+ for(const [store,label] of [['triplog.personal.1','공유본'],['triplog1','일반 화면'],...(owner?[['current','본인용']]:[])]){
+  const source=store==='current'?data:readTrip(store)
   if(!Array.isArray(source?.notes))continue
   for(const row of source.notes){
    if(!row)continue
@@ -432,39 +469,38 @@ function localNoteCandidates(){
  return result
 }
 function importDeviceNotes(){
- if(!owner||!connected||conflict)return
+ if(!noteCipher||boardRev<0)return
  const candidates=localNoteCandidates()
  if(!candidates.length)return alert('이 브라우저에서 새로 가져올 메모가 없습니다.')
- form.innerHTML=`<h2>기기 메모 가져오기</h2><p>선택한 메모만 본인용 DB에 추가합니다. 기존 일정과 원본 메모는 유지됩니다.</p>
+ form.innerHTML=`<h2>기기 메모 가져오기</h2><p>선택한 메모는 링크를 가진 모두에게 공유됩니다. 기존 일정과 원본 메모는 유지됩니다.</p>
  ${candidates.map(({note,label},i)=>`<label class="link" style="overflow-wrap:anywhere"><input type="checkbox" name="pick" value="${i}" style="width:auto"> ${label} · ${esc(noteHeading(note))}<br><small>${esc(note.body)} ${esc(note.url)}</small></label>`).join('')}
- <div class="flex"><button type="button" onclick="modal.close()">취소</button><button class="primary push">선택한 메모 저장</button></div>`
+ <button type="button" class="btn" onclick="form.querySelectorAll('[name=pick]').forEach(c=>c.checked=true)">전체 선택</button><div class="flex"><button type="button" onclick="modal.close()">취소</button><button class="primary push">선택한 메모 저장</button></div>`
  form.onsubmit=e=>{
   e.preventDefault()
   const picked=new FormData(form).getAll('pick')
   if(!picked.length)return alert('가져올 메모를 선택하세요.')
-  if(conflict)return alert('동기화 상태를 먼저 확인하세요.')
-  data.notes??=[]
-  for(const i of picked)data.notes.push(candidates[i].note)
-  modal.close();page=6;commit()
+  page=6
+  saveBoard([...sharedNotes,...picked.map(i=>candidates[i].note)])
  }
  modal.showModal()
 }
 function noteStorage(){
- if(!owner)return `<section class="box"><b>여기서 추가한 메모는 이 브라우저에만 저장됩니다</b><p>DB에 저장하려면 이 기기에서 본인용 링크로 연결한 뒤 메모를 선택하세요. 연결 전까지 브라우저 데이터를 지우지 마세요.</p>${btn('FolderOpen','openOwner()','본인용 연결','primary')}</section>`
+ if(!noteCipher)return '<p>이 브라우저에만 저장됩니다. 기존 여행 링크에서 기기 메모를 가져올 수 있어요.</p>'
  const count=localNoteCandidates().length
- return `<section class="box"><div class="flex"><b id="noteSync">${esc(cloudStatus)}</b>${btn('Pencil','syncMenu()','동기화 관리','push')}</div>
- ${count&&!conflict?`<p>이 브라우저에 가져올 수 있는 메모가 ${count}개 있어요.</p>${btn('FolderOpen','importDeviceNotes()','기기 메모 가져오기','primary')}`:''}</section>`
+ return `<section class="box"><div class="flex"><b>${esc(boardStatus)}</b><button class="btn push" onclick="loadBoard().then(render)">다시 불러오기</button></div>
+ <p>링크를 가진 사람은 모두 메모를 추가·수정·삭제할 수 있어요.</p>
+ ${count&&boardRev>=0?`<button class="primary" onclick="importDeviceNotes()">기기 메모 ${count}개 가져오기</button>`:''}</section>`
 }
 function notePage(){
  const notes=visibleNotes()
  const cards=notes.map((n,i)=>({n,i})).sort((a,b)=>Number(b.n.pinned)-Number(a.n.pinned)||b.i-a.i)
  return `<div class="heading flex"><h2>메모</h2><small>${notes.length}개</small>${btn('Plus','editNote()','메모 추가','primary push')}</div>
- ${noteStorage()}<p class="muted">${owner?'저장한 메모는 공유 링크를 가진 사람도 볼 수 있습니다.':'공유 메모는 새로고침하면 갱신됩니다.'} 고정한 메모는 일정표 위에도 표시됩니다. 여행 파일을 공유하면 메모도 함께 전달됩니다.</p>
+ ${noteStorage()}<p class="muted"> 고정한 메모는 일정표 위에도 표시됩니다. 공동 메모는 여행 일정과 별도로 저장됩니다.</p>
  ${cards.length?'<input class="noteSearch" type="search" placeholder="제목, 메모, 링크 검색" aria-label="메모 검색" oninput="filterNotes(this.value)">':''}
  <div class="places notes">${cards.map(({n,i})=>{
  const url=noteLink(n.url),kind=noteKind(url),preview=youtubePreview(url)
  return `<section class="box" data-note="${i}"><div class="flex"><b class="noteKind" data-kind="${kind}">${icon(kind==='Instagram'?'Camera':url?'Link':'Pencil')}${kind}</b>
- ${i>=(data.notes?.length||0)?'<small class="push">공유 메모 · 읽기 전용</small>':`<button class="push ${n.pinned?'fixedNote':'muted'}" aria-pressed="${!!n.pinned}" onclick="data.notes[${i}].pinned=!data.notes[${i}].pinned;commit()">${icon('Bookmark')}${n.pinned?'고정 해제':'고정'}</button>${btn('Pencil','editNote('+i+')','','muted')}`}</div>
+ <button class="push ${n.pinned?'fixedNote':'muted'}" onclick="pinMemo(${i})">${icon('Bookmark')}${n.pinned?'고정 해제':'고정'}</button>${btn('Pencil','editNote('+i+')','','muted')}</div>
  ${preview}${n.title?'<h3>'+esc(n.title)+'</h3>':''}<p>${esc(n.body)}</p>
  ${url&&!preview?anchor({url},esc(n.title?new URL(url).hostname:url),'chip'):''}</section>`
  }).join('')}</div>
@@ -480,8 +516,8 @@ function filterNotes(q){
  $('.noteEmpty').hidden=visible>0
 }
 function editNote(i){
- const notes=Array.isArray(data.notes)?data.notes:[],n=notes[i]||{}
- dialog('메모',(owner?'<p>공유 링크를 가진 사람에게도 표시됩니다.</p>':'')+field('링크','url',n.url,'text','inputmode="url" placeholder="인스타그램, 유튜브 등 URL 붙여넣기"')+'<div id="notePreview"></div>'+field('제목','title',n.title,'text','')+
+ const notes=structuredClone(visibleNotes()),n=notes[i]||{}
+ dialog('메모',(noteCipher?'<p>공유 링크를 가진 모두가 읽고 수정할 수 있습니다.</p>':'')+field('링크','url',n.url,'text','inputmode="url" placeholder="인스타그램, 유튜브 등 URL 붙여넣기"')+'<div id="notePreview"></div>'+field('제목','title',n.title,'text','')+
  `<label>메모<textarea name="body" rows="5" placeholder="기억할 내용이나 영상의 시간대">${esc(n.body)}</textarea></label>
  <label class="flex"><input style="width:auto;margin:0" type="checkbox" name="pinned" ${n.pinned?'checked':''}>일정표 위에 고정</label>`,v=>{
  const title=v.title.trim(),body=v.body.trim(),raw=v.url.trim()
@@ -489,13 +525,20 @@ function editNote(i){
  if(raw&&!url){alert('http 또는 https 링크를 입력하세요.');return false}
  if(!title&&!body&&!url){alert('링크, 제목, 메모 중 하나를 입력하세요.');return false}
  notes[i??notes.length]={title,body,url,pinned:!!v.pinned}
+ if(noteCipher){saveBoard(notes);return false}
  data.notes=notes
- },i!=null?()=>notes.splice(i,1):null)
+ },i!=null?()=>{if(noteCipher){saveBoard(notes.filter((_,k)=>k!==i));return false}notes.splice(i,1);data.notes=notes}:null)
  const input=form.elements.url
  input.oninput=()=>{$('#notePreview').innerHTML=youtubePreview(input.value)}
  input.oninput()
 }
 
+setInterval(async()=>{
+ if(page!==6||!noteCipher||boardBusy||modal.open||document.hidden||document.activeElement?.classList.contains('noteSearch'))return
+ const prev=boardRev
+ await loadBoard(true)
+ if(prev!==boardRev&&page===6&&!modal.open)render()
+},20000)
 startTrip()
 
 function won(value){return Number(value).toLocaleString('ko-KR')+'원'}
