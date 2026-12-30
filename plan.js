@@ -28,28 +28,29 @@ async function prepare(secret){
  access=Array.from(await digest('trip-access:'+secret),b=>b.toString(16).padStart(2,'0')).join('')
  cipherKey=await crypto.subtle.importKey('raw',await digest('trip-data:'+secret),'AES-GCM',false,['encrypt','decrypt'])
 }
-async function seal(str){
+let noteCipher,sharedNotes=[]
+async function seal(str,key=cipherKey){
  const iv=crypto.getRandomValues(new Uint8Array(12))
- const bytes=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},cipherKey,encode(str)))
+ const bytes=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,encode(str)))
  let raw=String.fromCharCode(...iv)
  for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192))
  return btoa(raw)
 }
-async function unseal(payload){
+async function unseal(payload,key=cipherKey){
  const bytes=Uint8Array.from(atob(payload),x=>x.charCodeAt(0))
- const result=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},cipherKey,bytes.slice(12))
+ const result=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},key,bytes.slice(12))
  return JSON.parse(new TextDecoder().decode(result))
 }
-async function requestPlan(write,meta=false){
+async function requestPlan(write,meta=false,feed){
  const headers={apikey:publishable,'x-triplog-access':access}
  const opts={headers,cache:'no-store',referrerPolicy:'no-referrer'}
- let filter='?select=revision'+(write||meta?'':',payload')+'&slot=eq.'+(owner?'owner':'shared')
+ let filter='?select=revision'+(write||meta?'':',payload,note_key,note_feed')+'&slot=eq.'+(owner?'owner':'shared')
  if(write){
   filter+='&revision=eq.'+revision
   headers['Content-Type']='application/json'
   headers.Prefer='return=representation'
   opts.method='PATCH'
-  opts.body=JSON.stringify({payload:write,revision:revision+1})
+  opts.body=JSON.stringify({payload:write,note_feed:feed,revision:revision+1})
  }
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000)
  try{
@@ -93,7 +94,9 @@ async function flush(){
  try{
   while(pending){
    const snapshot=JSON.stringify(data)
-   const row=await requestPlan(await seal(snapshot))
+   const notes=JSON.parse(snapshot).notes||[]
+   const feed=await seal(JSON.stringify(notes.map(({title,body,url,pinned})=>({title,body,url,pinned}))),noteCipher)
+   const row=await requestPlan(await seal(snapshot),false,feed)
    if(!row){conflict=true;showCloud('다른 기기 변경 확인 필요');return}
    revision=row.revision
    pending=JSON.stringify(data)!==snapshot
@@ -122,7 +125,7 @@ async function refreshCloud(){
 function syncMenu(){
  const old=readTrip('triplog.personal.1')
  form.innerHTML=`<h2 class="flex">DB 동기화 ${btn('X','modal.close()','','push')}</h2><p>${esc(cloudStatus)} · 버전 ${revision}</p>
- <p>일정, 항공, 숙소, 맛집, 쇼핑, 예산과 개인 메모를 하나의 여행으로 저장합니다. 공유본은 변경되지 않습니다.</p>
+ <p>일정, 항공, 숙소, 맛집, 쇼핑, 예산과 메모를 하나의 여행으로 저장합니다. 본인용 메모는 공유 링크에도 표시됩니다.</p>
  ${conflict?'<p>다른 기기에서 먼저 저장했습니다. 필요하면 파일 저장으로 백업 후 선택하세요.</p><button type="button" class="btn" onclick="resolveSync(false)">DB 내용 불러오기</button><button type="button" class="btn" onclick="resolveSync(true)">이 기기 내용으로 DB 교체</button>':'<button type="button" class="btn" onclick="modal.close();refreshCloud()">지금 동기화</button>'}
  ${old&&old.items&&!conflict?'<button class="btn" type="button" id="migrate">여행 전체 교체 · 메모 '+(old.notes?.length||0)+'개</button>':''}
  ${!conflict&&localNoteCandidates().length?'<button type="button" class="primary" onclick="modal.close();importDeviceNotes()">메모만 가져오기</button>':''}
@@ -159,6 +162,8 @@ async function startTrip(){
    const row=await requestPlan()
    if(!row)throw Error('key')
    const seed=await unseal(row.payload)
+   noteCipher=await crypto.subtle.importKey('raw',await digest('notes:'+await unseal(row.note_key)),'AES-GCM',false,['encrypt','decrypt'])
+   if(!owner&&row.note_feed)sharedNotes=await unseal(row.note_feed,noteCipher)
    revision=row.revision
    if(owner){
     data=seed;connected=true
@@ -237,7 +242,7 @@ function recoverTrip(){
 }
 function shareTrip(){
  const url=location.origin+location.pathname+'?plan=1&v=2#'+shareKey
- form.innerHTML=`<h2 class="flex">여행 링크 공유${btn('X','modal.close()','','push')}</h2><p>링크를 가진 사람은 여행 일정과 예산을 볼 수 있습니다. 이 기기에서 수정한 내용이나 작성한 개인 메모는 전송되지 않습니다.</p><label>원본 여행 링크<input readonly id="copyUrl" value="${esc(url)}"></label><div class="flex"><button type="button" id="copyLink" class="primary">링크 복사</button>${navigator.share?'<button type="button" id="sendLink" class="btn">공유하기</button>':''}</div><p id="copyResult" role="status"></p>`
+ form.innerHTML=`<h2 class="flex">여행 링크 공유${btn('X','modal.close()','','push')}</h2><p>링크를 가진 사람은 여행 일정과 예산을 볼 수 있습니다. 본인용에서 저장한 메모도 볼 수 있습니다.</p><label>원본 여행 링크<input readonly id="copyUrl" value="${esc(url)}"></label><div class="flex"><button type="button" id="copyLink" class="primary">링크 복사</button>${navigator.share?'<button type="button" id="sendLink" class="btn">공유하기</button>':''}</div><p id="copyResult" role="status"></p>`
  form.onsubmit=e=>e.preventDefault()
  modal.showModal()
  $('#copyLink').onclick=async()=>{
