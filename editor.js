@@ -408,11 +408,53 @@ function youtubePreview(raw){
  <img loading="lazy" referrerpolicy="no-referrer" src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt="" onerror="this.parentNode.classList.add('noImage');this.remove()">
  <span>▶</span><small>YouTube에서 보기 ↗</small></a>`
 }
+function localNoteCandidates(){
+ const key=n=>JSON.stringify([n.title,n.body,n.url].map(s=>(s||'').trim()))
+ const seen=new Set((data.notes||[]).map(key)),result=[]
+ for(const [store,label] of [['triplog.personal.1','공유본'],['triplog1','일반 화면']]){
+  const source=readTrip(store)
+  if(!Array.isArray(source?.notes))continue
+  for(const row of source.notes){
+   if(!row)continue
+   const {title='',body='',url='',pinned}=row
+   if(![title,body,url].every(s=>typeof s==='string')||!(title+body+url).trim())continue
+   const note={title,body,url,pinned:!!pinned}
+   if(seen.has(key(note)))continue
+   seen.add(key(note))
+   result.push({note,label})
+  }
+ }
+ return result
+}
+function importDeviceNotes(){
+ if(!owner||!connected||conflict)return
+ const candidates=localNoteCandidates()
+ if(!candidates.length)return alert('이 브라우저에서 새로 가져올 메모가 없습니다.')
+ form.innerHTML=`<h2>기기 메모 가져오기</h2><p>선택한 메모만 본인용 DB에 추가합니다. 기존 일정과 원본 메모는 유지됩니다.</p>
+ ${candidates.map(({note,label},i)=>`<label class="link" style="overflow-wrap:anywhere"><input type="checkbox" name="pick" value="${i}" style="width:auto"> ${label} · ${esc(noteHeading(note))}<br><small>${esc(note.body)} ${esc(note.url)}</small></label>`).join('')}
+ <div class="flex"><button type="button" onclick="modal.close()">취소</button><button class="primary push">선택한 메모 저장</button></div>`
+ form.onsubmit=e=>{
+  e.preventDefault()
+  const picked=new FormData(form).getAll('pick')
+  if(!picked.length)return alert('가져올 메모를 선택하세요.')
+  if(conflict)return alert('동기화 상태를 먼저 확인하세요.')
+  data.notes??=[]
+  for(const i of picked)data.notes.push(candidates[i].note)
+  modal.close();page=6;commit()
+ }
+ modal.showModal()
+}
+function noteStorage(){
+ if(!owner)return `<section class="box"><b>이 브라우저에만 저장됩니다</b><p>DB에 저장하려면 이 기기에서 본인용 링크로 연결한 뒤 메모를 선택하세요. 연결 전까지 브라우저 데이터를 지우지 마세요.</p>${btn('FolderOpen','openOwner()','본인용 연결','primary')}</section>`
+ const count=localNoteCandidates().length
+ return `<section class="box"><div class="flex"><b id="noteSync">${esc(cloudStatus)}</b>${btn('Pencil','syncMenu()','동기화 관리','push')}</div>
+ ${count&&!conflict?`<p>이 브라우저에 가져올 수 있는 메모가 ${count}개 있어요.</p>${btn('FolderOpen','importDeviceNotes()','기기 메모 가져오기','primary')}`:''}</section>`
+}
 function notePage(){
  const notes=Array.isArray(data.notes)?data.notes:[]
  const cards=notes.map((n,i)=>({n,i})).sort((a,b)=>Number(b.n.pinned)-Number(a.n.pinned)||b.i-a.i)
  return `<div class="heading flex"><h2>개인 메모</h2><small>${notes.length}개</small>${btn('Plus','editNote()','메모 추가','primary push')}</div>
- <p class="muted">고정한 메모는 일정표 위에도 표시됩니다. 본인용에서는 DB에도 저장되며 파일을 공유하면 메모도 함께 전달됩니다.</p>
+ ${noteStorage()}<p class="muted">고정한 메모는 일정표 위에도 표시됩니다. 여행 파일을 공유하면 메모도 함께 전달됩니다.</p>
  ${cards.length?'<input class="noteSearch" type="search" placeholder="제목, 메모, 링크 검색" aria-label="메모 검색" oninput="filterNotes(this.value)">':''}
  <div class="places notes">${cards.map(({n,i})=>{
  const url=noteLink(n.url),kind=noteKind(url),preview=youtubePreview(url)

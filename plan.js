@@ -62,6 +62,7 @@ function showCloud(msg){
  cloudStatus=msg
  const el=$('#syncState')
  if(el)el.textContent=msg
+ if($('#noteSync'))$('#noteSync').textContent=msg
 }
 function syncBar(){
  if(!isPersonal)return ''
@@ -73,7 +74,7 @@ function openOwner(){
   e.preventDefault()
   const key=form.querySelector('input').value.trim().split('#').pop().split('.')[0]
   if(!/^[a-f0-9]{64}$/i.test(key)||key===shareKey)return alert('본인용 코드를 확인하세요.')
-  location.href=location.pathname+'?edit=1&v=3#'+key+(shareKey?'.'+shareKey:'')
+  location.href=location.pathname+'?edit=1&v=3'+(page===6?'&notes=1':'')+'#'+key+(shareKey?'.'+shareKey:'')
  }
  modal.showModal()
 }
@@ -123,7 +124,8 @@ function syncMenu(){
  form.innerHTML=`<h2 class="flex">DB 동기화 ${btn('X','modal.close()','','push')}</h2><p>${esc(cloudStatus)} · 버전 ${revision}</p>
  <p>일정, 항공, 숙소, 맛집, 쇼핑, 예산과 개인 메모를 하나의 여행으로 저장합니다. 공유본은 변경되지 않습니다.</p>
  ${conflict?'<p>다른 기기에서 먼저 저장했습니다. 필요하면 파일 저장으로 백업 후 선택하세요.</p><button type="button" class="btn" onclick="resolveSync(false)">DB 내용 불러오기</button><button type="button" class="btn" onclick="resolveSync(true)">이 기기 내용으로 DB 교체</button>':'<button type="button" class="btn" onclick="modal.close();refreshCloud()">지금 동기화</button>'}
- ${old&&old.items&&!conflict?'<button class="btn" type="button" id="migrate">기존 브라우저 데이터 가져오기 · 메모 '+(old.notes?.length||0)+'개</button>':''}
+ ${old&&old.items&&!conflict?'<button class="btn" type="button" id="migrate">여행 전체 교체 · 메모 '+(old.notes?.length||0)+'개</button>':''}
+ ${!conflict&&localNoteCandidates().length?'<button type="button" class="primary" onclick="modal.close();importDeviceNotes()">메모만 가져오기</button>':''}
  <button type="button" class="btn" onclick="modal.close();saveAs()">파일 저장</button>`
  if($('#migrate'))$('#migrate').onclick=()=>{
   if(!confirm('이 브라우저의 이전 여행 전체로 DB 내용을 교체할까요? 이전 저장본은 그대로 남습니다.'))return
@@ -160,6 +162,7 @@ async function startTrip(){
    revision=row.revision
    if(owner){
     data=seed;connected=true
+    if(params.has("notes"))page=6
     if(saved?.pending&&saved.data){
      data=saved.data;pending=true;conflict=saved.revision!==revision
     }
