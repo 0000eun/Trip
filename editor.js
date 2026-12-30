@@ -74,10 +74,31 @@ function expense(i){
  let o=data.expenses[i]||{}
  dialog('비용 관리',field('항목','name',o.name)+field('추가 예상 비용 (일정에 없는 비용만)','plan',o.plan,'number','min=0')+field('실제 지출 (엔)','spent',o.spent,'number','min=0')+optionField(o),v=>{data.expenses[i??data.expenses.length]=v},i!=null?()=>data.expenses.splice(i,1):null)
 }
+function setParty(){
+ dialog('여행 인원 설정',field('전체 인원 (본인 포함)','travelers',data.travelers??'','number','required min="1" step="1" inputmode="numeric"')+
+ field('100엔당 원화 환율 (선택)','yenRate',data.yenRate||'','number','min="0.01" step="any" inputmode="decimal" placeholder="환율 입력 시 원화로 합산"'),v=>{
+  if(!Number.isSafeInteger(+v.travelers)||+v.travelers<1)return false
+  data.travelers=+v.travelers
+  data.yenRate=+v.yenRate
+ })
+}
+function partyBudget(total,planned,spent){
+ const n=data.travelers,rate=data.yenRate
+ const ready=Number.isSafeInteger(n)&&n>0
+ const heading=`<section class="box"><h2 class="flex">1인당 여행비 ${btn('Pencil','setParty()',ready?n+'명 · 변경':'인원 설정','primary push')}</h2>`
+ if(!ready)return heading+'<p class="muted">본인을 포함한 인원을 설정하면 전체 여행비를 균등하게 나눠 보여드려요.</p></section>'
+ const estimate=rate>0?won(Math.round((total+planned*rate/100)/n)):[won(Math.round(total/n)),yen(Math.round(planned/n))].join(' + ')
+ const values=[['원화 비용',won(Math.round(total/n))],['현지 예상',yen(Math.round(planned/n))],['현지 실제 지출',yen(Math.round(spent/n))]]
+ if(data.limit)values.push(['현지 예산',yen(Math.round(data.limit/n))])
+ return heading+`<p>1인당 예상 합계</p><h2 class="green">${estimate}</h2>
+ <div class="stats">${values.map(([label,value])=>`<div><small>${label}</small><h2>${value}</h2></div>`).join('')}</div>
+ <small>전체 비용을 ${n}명으로 나눠 반올림했어요. 예상 합계에는 실제 지출을 중복해서 더하지 않아요. ${rate>0?'100엔당 '+won(rate)+' 적용':'인원 설정에서 환율을 입력하면 원화로 합산해요.'}</small></section>`
+}
 function budget(){
  let list=itinerary().filter(o=>+o.cost),extras=data.expenses.filter(active)
  let planned=list.reduce((s,o)=>s+Number(o.cost),0)+extras.reduce((s,o)=>s+Number(o.plan),0),spent=data.expenses.reduce((s,o)=>s+Number(o.spent),0)
- return wonBudget()+`<div class="box"><h2 class="flex">현지 예산 · 엔 ${btn('Pencil','setLimit()','','green')}${btn('Plus','expense()','비용 추가','primary push')}</h2><div class="stats">${[['총예산',data.limit?yen(data.limit):'미설정'],['선택 일정 예상',yen(planned)],['실제 지출',yen(spent)],['남은 예산',data.limit?yen(data.limit-spent):'—']].map(([n,v])=>`<div><small>${n}</small><h2>${v}</h2></div>`).join('')}</div><p class="muted">선택한 일정의 예상 비용과 추가 예상 비용을 합산합니다. 실제 지출은 선택과 관계없이 유지됩니다.</p>
+ const rows=itinerary().filter(o=>+o.krw>0),total=rows.reduce((s,o)=>s+Number(o.krw),0)
+ return partyBudget(total,planned,spent)+wonBudget(rows,total)+`<div class="box"><h2 class="flex">현지 예산 · 엔 ${btn('Pencil','setLimit()','','green')}${btn('Plus','expense()','비용 추가','primary push')}</h2><div class="stats">${[['총예산',data.limit?yen(data.limit):'미설정'],['선택 일정 예상',yen(planned)],['실제 지출',yen(spent)],['남은 예산',data.limit?yen(data.limit-spent):'—']].map(([n,v])=>`<div><small>${n}</small><h2>${v}</h2></div>`).join('')}</div><p class="muted">선택한 일정의 예상 비용과 추가 예상 비용을 합산합니다. 실제 지출은 선택과 관계없이 유지됩니다.</p>
  ${list.map(o=>`<div class="link flex">${esc(o.name)}<span class="push">예상 ${yen(o.cost)}</span>${btn('Pencil','editEntry(false,'+(o.sourceIndex??data.items.indexOf(o))+')')}</div>`).join('')}
  ${data.expenses.map((o,i)=>`<div class="link flex">${esc(o.name)}<span class="push">예상 ${active(o)?yen(o.plan):'제외'} · 지출 ${yen(o.spent)}</span>${btn('Pencil','expense('+i+')')}</div>`).join('')}</div>`
 }
@@ -431,9 +452,8 @@ function editNote(i){
 startTrip()
 
 function won(value){return Number(value).toLocaleString('ko-KR')+'원'}
-function wonBudget(){
- const rows=itinerary().filter(o=>+o.krw>0)
- return `<section class="box"><h2 class="flex">원화 비용 <span class="push green">${won(rows.reduce((s,o)=>s+Number(o.krw),0))}</span></h2>
+function wonBudget(rows,total){
+ return `<section class="box"><h2 class="flex">원화 비용 <span class="push green">${won(total)}</span></h2>
  <p class="muted">선택한 일정의 원화 금액만 합산합니다. 왕복 항공료는 한 편에만 입력하세요.</p>
  ${rows.map(o=>`<div class="link flex"><span>${esc(o.flight?'항공 · '+o.name:o.name)}</span><b class="push" style="white-space:nowrap">${won(o.krw)}</b>${btn('Pencil','editEntry(false,'+(o.sourceIndex??data.items.indexOf(o))+')')}</div>`).join('')}</section>`
 }
